@@ -1,0 +1,23 @@
+{
+  "name": "monvella",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Monvella — Android-first personal and collaborative budgeting application with gamified financial learning",
+  "packageManager": "pnpm@10.19.0",
+  "engines": {
+    "node": ">=26.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @monvella/api start:dev",
+    "dev:mobile": "pnpm --filter @monvella/mobile start",
+    "build:api": "pnpm --filter @monvella/api build",
+    "build:contracts": "pnpm --filter @monvella/contracts build",
+    "db:generate": "pnpm --filter @monvella/database db:generate",
+    "db:migrate": "pnpm --filter @monvella/database db:migrate",
+    "db:deploy": "pnpm --filter @monvella/database db:deploy",
+    "db:studio": "pnpm --filter @monvella/database db:studio",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:api": "pnpm --filter @monvella/api test"
+  }
+}

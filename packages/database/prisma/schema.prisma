@@ -1,0 +1,14 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SystemHealthCheck {
+  id        String   @id @default(uuid())
+  service   String
+  checkedAt DateTime @default(now())
+}
