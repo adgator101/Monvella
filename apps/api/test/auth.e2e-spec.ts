@@ -28,6 +28,7 @@ describe('Auth & Users Foundation (E2E with PostgreSQL)', () => {
   const testRunId = Date.now();
   const rawEmail = `  E2E.User.${testRunId}@Example.COM `;
   const normalizedEmail = `e2e.user.${testRunId}@example.com`;
+  const secondUserEmail = `e2e.other.${testRunId}@example.com`;
   const password = 'StrongPassword123!';
   const displayName = '  Aaditya E2E  ';
 
@@ -70,7 +71,7 @@ describe('Auth & Users Foundation (E2E with PostgreSQL)', () => {
   afterAll(async () => {
     if (prisma) {
       await prisma.user.deleteMany({
-        where: { email: normalizedEmail },
+        where: { email: { in: [normalizedEmail, secondUserEmail] } },
       });
     }
     if (app) {
@@ -264,6 +265,32 @@ describe('Auth & Users Foundation (E2E with PostgreSQL)', () => {
       .expect(200);
     session2RefreshToken = (session2RefreshRes.body as AuthTokensResponse)
       .refreshToken;
+  });
+
+  it('prevents retrieving another user profile via client-supplied identifiers', async () => {
+    const otherRes = await request(app.getHttpServer())
+      .post('/v1/auth/register')
+      .send({
+        email: secondUserEmail,
+        password,
+        displayName: 'Other User',
+      })
+      .expect(201);
+
+    const otherBody = otherRes.body as AuthResponse;
+
+    const meRes = await request(app.getHttpServer())
+      .get(`/v1/users/me?userId=${registeredUserId}`)
+      .set('Authorization', `Bearer ${otherBody.accessToken}`)
+      .expect(200);
+
+    expect((meRes.body as UserProfileResponse).id).toBe(otherBody.user.id);
+    expect((meRes.body as UserProfileResponse).id).not.toBe(registeredUserId);
+
+    await request(app.getHttpServer())
+      .get(`/v1/users/${registeredUserId}`)
+      .set('Authorization', `Bearer ${otherBody.accessToken}`)
+      .expect(404);
   });
 
   it('logs out session 2 and rejects refresh attempts afterward', async () => {
