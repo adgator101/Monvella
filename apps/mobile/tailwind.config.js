@@ -1,5 +1,8 @@
+const tokens = require('./src/theme/tokens.json');
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: [
     './app/**/*.{js,jsx,ts,tsx}',
     './src/**/*.{js,jsx,ts,tsx}',
@@ -8,15 +11,30 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#EEF2FF',
-          500: '#4F46E5',
-          600: '#4338CA',
-          900: '#1E1B4B',
-        },
+        base: tokens.bgBase,
         surface: {
-          canvas: '#F8FAFC',
-          card: '#FFFFFF',
+          DEFAULT: tokens.surface,
+          canvas: tokens.bgBase,
+          card: tokens.surface,
+        },
+        ink: {
+          primary: tokens.textPrimary,
+          secondary: tokens.textSecondary,
+        },
+        cobalt: tokens.cobalt,
+        sunflower: tokens.sunflower,
+        line: tokens.border,
+        chart: {
+          warm: tokens.chartWarm,
+        },
+        danger: tokens.danger,
+        success: tokens.success,
+        warning: tokens.warning,
+        brand: {
+          50: tokens.sunflower,
+          500: tokens.cobalt,
+          600: tokens.cobalt,
+          900: tokens.textPrimary,
         },
       },
     },
