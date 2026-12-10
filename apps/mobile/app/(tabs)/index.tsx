@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeWindCheckCard } from '@/components/NativeWindCheckCard';
+import { useAuth } from '@/features/auth/auth-context';
 import { fetchApiHealth, getApiBaseUrl } from '@/services/api-client';
 
 export default function OverviewScreen() {
+  const { user, selectedFramework, signOut } = useAuth();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -25,53 +27,66 @@ export default function OverviewScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas">
+    <SafeAreaView className="flex-1 bg-base">
       <ScrollView contentContainerClassName="gap-4 p-5">
         <View className="rounded-2xl bg-brand-900 p-5">
           <Text className="text-xs font-semibold uppercase tracking-wider text-brand-50">
-            Project Foundation
+            Signed In
           </Text>
-          <Text className="mt-1 text-2xl font-bold text-white">Monvella</Text>
-          <Text className="mt-1 text-sm text-slate-200">
-            Android-first personal & collaborative budgeting with gamified financial learning.
+          <Text className="mt-1 text-2xl font-bold text-white">
+            {user ? `Hi, ${user.displayName}` : 'Monvella'}
           </Text>
+          {user ? (
+            <Text className="mt-1 text-sm text-surface opacity-85">
+              {user.email} · {user.preferredCurrency} · Framework: {selectedFramework}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={() => void signOut()}
+            className="mt-4 self-start rounded-xl bg-sunflower px-4 py-2 active:opacity-80"
+          >
+            <Text className="text-xs font-semibold text-ink-primary">
+              Log out
+            </Text>
+          </Pressable>
         </View>
 
         <NativeWindCheckCard
           title="NativeWind Styling Active"
           badgeText="Tailwind v3"
-          subtitle="Utility classes, spacing, borders, and brand palette tokens are configured via Metro + Babel."
+          subtitle="Utility classes, spacing, borders, and theme tokens are configured via Metro + Babel."
         />
 
-        <View className="rounded-2xl border border-slate-200 bg-white p-4">
-          <Text className="text-base font-semibold text-slate-900">
+        <View className="rounded-2xl border border-line bg-surface p-4">
+          <Text className="text-base font-semibold text-ink-primary">
             Backend Connectivity Probe
           </Text>
-          <Text className="mt-1 text-xs text-slate-500">
+          <Text className="mt-1 text-xs text-ink-secondary">
             Target: {getApiBaseUrl()}/health
           </Text>
 
           <Pressable
             onPress={() => void handleCheckApi()}
             disabled={loading}
-            className="mt-3 items-center rounded-xl bg-brand-600 px-4 py-3 active:opacity-80"
+            className="mt-3 items-center rounded-xl bg-cobalt px-4 py-3 active:opacity-80"
           >
-            <Text className="text-sm font-semibold text-white">
+            <Text className="text-sm font-semibold text-surface">
               {loading ? 'Checking API...' : 'Check NestJS /health'}
             </Text>
           </Pressable>
 
           {health && (
-            <View className="mt-3 rounded-xl bg-emerald-50 p-3">
-              <Text className="text-xs font-medium text-emerald-800">
-                Status: {health.status} | DB: {health.database} | DI: {health.dependencyInjection}
+            <View className="mt-3 rounded-xl bg-base p-3">
+              <Text className="text-xs font-medium text-ink-primary">
+                Status: {health.status} | DB: {health.database} | DI:{' '}
+                {health.dependencyInjection}
               </Text>
             </View>
           )}
 
           {error && (
-            <View className="mt-3 rounded-xl bg-amber-50 p-3">
-              <Text className="text-xs text-amber-800">{error}</Text>
+            <View className="mt-3 rounded-xl bg-base p-3">
+              <Text className="text-xs text-danger">{error}</Text>
             </View>
           )}
         </View>
