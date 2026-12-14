@@ -26,8 +26,11 @@ model User {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  profile  UserProfile?
-  sessions AuthSession[]
+  profile      UserProfile?
+  sessions     AuthSession[]
+  accounts     Account[]
+  categories   Category[]
+  transactions Transaction[]
 
   @@index([status])
 }
@@ -58,4 +61,87 @@ model AuthSession {
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
+}
+
+enum AccountType {
+  CASH
+  BANK
+  DIGITAL_WALLET
+  CUSTOM
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+model Account {
+  id             String      @id @default(uuid()) @db.Uuid
+  userId         String      @db.Uuid
+  name           String      @db.VarChar(80)
+  type           AccountType
+  customTypeName String?     @db.VarChar(50)
+  currency       String      @default("NPR") @db.VarChar(3)
+  openingBalance Decimal     @db.Decimal(14, 2)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions      Transaction[] @relation("TransactionAccount")
+  incomingTransfers Transaction[] @relation("TransactionDestinationAccount")
+
+  @@index([userId, createdAt])
+}
+
+model Category {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String?      @db.Uuid
+  name            String       @db.VarChar(60)
+  type            CategoryType
+  parentId        String?      @db.Uuid
+  isSystem        Boolean      @default(false)
+  isUncategorised Boolean      @default(false)
+  iconKey         String?      @db.VarChar(40)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Category?     @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Category[]    @relation("CategoryHierarchy")
+  transactions Transaction[]
+
+  @@index([userId, type])
+  @@index([parentId])
+  @@index([isSystem, type])
+}
+
+model Transaction {
+  id                   String          @id @default(uuid()) @db.Uuid
+  userId               String          @db.Uuid
+  type                 TransactionType
+  accountId            String          @db.Uuid
+  destinationAccountId String?         @db.Uuid
+  categoryId           String?         @db.Uuid
+  amount               Decimal         @db.Decimal(14, 2)
+  occurredAt           DateTime
+  description          String?         @db.VarChar(160)
+  notes                String?         @db.VarChar(1000)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account            Account   @relation("TransactionAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  destinationAccount Account?  @relation("TransactionDestinationAccount", fields: [destinationAccountId], references: [id], onDelete: Restrict)
+  category           Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, occurredAt(sort: Desc), createdAt(sort: Desc)])
+  @@index([accountId, type])
+  @@index([destinationAccountId, type])
+  @@index([categoryId])
 }
