@@ -1,10 +1,19 @@
 import type {
+  AccountResponse,
+  AccountsListResponse,
   AuthResponse,
   AuthTokensResponse,
+  CategoryResponse,
+  CategorySummaryResponse,
+  CategoryType,
+  CreateAccountRequest,
+  CreateCategoryRequest,
+  CreateTransactionRequest,
   HealthResponse,
   LoginRequest,
   RefreshTokenRequest,
   RegisterRequest,
+  TransactionResponse,
   UserProfileResponse,
 } from '@monvella/contracts';
 
@@ -235,5 +244,54 @@ export function createApiClient(options: {
       authenticatedRequest<void>('/auth/logout', { method: 'POST' }),
     fetchMeRequest: (): Promise<UserProfileResponse> =>
       authenticatedRequest<UserProfileResponse>('/users/me', { method: 'GET' }),
+    fetchAccountsRequest: (): Promise<AccountsListResponse> =>
+      authenticatedRequest<AccountsListResponse>('/accounts', { method: 'GET' }),
+    fetchAccountByIdRequest: (id: string): Promise<AccountResponse> =>
+      authenticatedRequest<AccountResponse>(`/accounts/${id}`, {
+        method: 'GET',
+      }),
+    createAccountRequest: (
+      payload: CreateAccountRequest,
+    ): Promise<AccountResponse> =>
+      authenticatedRequest<AccountResponse>('/accounts', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    fetchCategoriesRequest: (
+      type?: CategoryType,
+    ): Promise<CategoryResponse[]> =>
+      authenticatedRequest<CategoryResponse[]>(
+        type ? `/categories?type=${encodeURIComponent(type)}` : '/categories',
+        { method: 'GET' },
+      ),
+    createCategoryRequest: (
+      payload: CreateCategoryRequest,
+    ): Promise<CategoryResponse> =>
+      authenticatedRequest<CategoryResponse>('/categories', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    fetchCategorySummaryRequest: (
+      type: CategoryType,
+    ): Promise<CategorySummaryResponse> =>
+      authenticatedRequest<CategorySummaryResponse>(
+        `/categories/summary?type=${encodeURIComponent(type)}`,
+        { method: 'GET' },
+      ),
+    fetchTransactionsRequest: (): Promise<TransactionResponse[]> =>
+      authenticatedRequest<TransactionResponse[]>('/transactions', {
+        method: 'GET',
+      }),
+    fetchTransactionByIdRequest: (id: string): Promise<TransactionResponse> =>
+      authenticatedRequest<TransactionResponse>(`/transactions/${id}`, {
+        method: 'GET',
+      }),
+    createTransactionRequest: (
+      payload: CreateTransactionRequest,
+    ): Promise<TransactionResponse> =>
+      authenticatedRequest<TransactionResponse>('/transactions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   };
 }

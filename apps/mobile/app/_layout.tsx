@@ -96,6 +96,20 @@ function RootNavigator() {
     >
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="accounts/index" />
+      <Stack.Screen
+        name="accounts/create"
+        options={{ presentation: 'modal' }}
+      />
+      <Stack.Screen
+        name="categories/create"
+        options={{ presentation: 'modal' }}
+      />
+      <Stack.Screen
+        name="transactions/new"
+        options={{ presentation: 'modal' }}
+      />
+      <Stack.Screen name="transactions/[id]" />
     </Stack>
   );
 }

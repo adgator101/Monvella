@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import {
+  ArrowLeftRight,
   BookOpen,
   Compass,
   LayoutGrid,
@@ -27,6 +28,15 @@ export default function TabsLayout() {
           title: 'Overview',
           tabBarIcon: ({ color, size }) => (
             <LayoutGrid size={size} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="transactions"
+        options={{
+          title: 'Activity',
+          tabBarIcon: ({ color, size }) => (
+            <ArrowLeftRight size={size} color={color} />
           ),
         }}
       />
