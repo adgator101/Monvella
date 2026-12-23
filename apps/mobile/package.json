@@ -11,7 +11,7 @@
     "prebuild:android": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "test:e2e": "node --test test/auth-client.e2e.ts"
+    "test:e2e": "node --test test/auth-client.e2e.ts test/transactions-client.e2e.ts"
   },
   "dependencies": {
     "@monvella/contracts": "workspace:*",
