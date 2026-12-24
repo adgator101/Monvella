@@ -14,6 +14,17 @@ export interface CreateTransactionRequest {
   notes?: string;
 }
 
+export interface UpdateTransactionRequest {
+  type?: TransactionType;
+  accountId?: string;
+  destinationAccountId?: string | null;
+  categoryId?: string | null;
+  amount?: string;
+  occurredAt?: string;
+  description?: string | null;
+  notes?: string | null;
+}
+
 export interface TransactionAccountSummary {
   id: string;
   name: string;
@@ -44,6 +55,7 @@ export interface TransactionResponse {
   account: TransactionAccountSummary;
   destinationAccount: TransactionAccountSummary | null;
   category: TransactionCategorySummary | null;
+  voidedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
