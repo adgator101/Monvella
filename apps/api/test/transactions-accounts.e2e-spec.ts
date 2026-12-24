@@ -128,6 +128,8 @@ describe('Transactions, Accounts & Categories Increment 1 (E2E with PostgreSQL)'
     expect(docsRes.body.paths['/v1/categories/{id}']).toBeDefined();
     expect(docsRes.body.paths['/v1/transactions']).toBeDefined();
     expect(docsRes.body.paths['/v1/transactions/{id}']).toBeDefined();
+    expect(docsRes.body.paths['/v1/transactions/{id}'].patch).toBeDefined();
+    expect(docsRes.body.paths['/v1/transactions/{id}/void']?.post).toBeDefined();
 
     await request(app.getHttpServer()).get('/v1/accounts').expect(401);
     await request(app.getHttpServer()).get('/v1/categories').expect(401);
@@ -720,5 +722,278 @@ describe('Transactions, Accounts & Categories Increment 1 (E2E with PostgreSQL)'
     expect(detail.destinationAccount?.name).toBe('eSewa');
     expect(detail.amount).toBe('2000.00');
     expect(detail.category).toBeNull();
+    expect(detail.voidedAt).toBeNull();
+  });
+
+  it('edits active income, expense, and transfer transactions and recalculates balances', async () => {
+    // Edit income: bank +5000.10 -> +5500.25 (+500.15 delta), clear notes
+    const editedIncomeRes = await request(app.getHttpServer())
+      .patch(`/v1/transactions/${incomeTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        amount: '5500.25',
+        description: 'Revised salary',
+        notes: null,
+      })
+      .expect(200);
+    const editedIncome = editedIncomeRes.body as TransactionResponse;
+    expect(editedIncome.amount).toBe('5500.25');
+    expect(editedIncome.description).toBe('Revised salary');
+    expect(editedIncome.notes).toBeNull();
+    expect(editedIncome.voidedAt).toBeNull();
+
+    // Edit expense: move cash1 -> cash2, 150.00 -> 200.00, change category to custom Photography sub
+    const editedExpenseRes = await request(app.getHttpServer())
+      .patch(`/v1/transactions/${expenseTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        accountId: cash2Id,
+        categoryId: userACustomExpenseSubId,
+        amount: '200.00',
+        description: 'Camera accessories',
+      })
+      .expect(200);
+    const editedExpense = editedExpenseRes.body as TransactionResponse;
+    expect(editedExpense.account.id).toBe(cash2Id);
+    expect(editedExpense.category?.id).toBe(userACustomExpenseSubId);
+    expect(editedExpense.amount).toBe('200.00');
+
+    // Edit transfer: bank -> wallet (2000.00) to bank -> custom (1500.00)
+    const editedTransferRes = await request(app.getHttpServer())
+      .patch(`/v1/transactions/${transferTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({
+        destinationAccountId: customAccountId,
+        amount: '1500.00',
+        description: 'Moved to cooperative',
+      })
+      .expect(200);
+    const editedTransfer = editedTransferRes.body as TransactionResponse;
+    expect(editedTransfer.account.id).toBe(bankId);
+    expect(editedTransfer.destinationAccount?.id).toBe(customAccountId);
+    expect(editedTransfer.amount).toBe('1500.00');
+    expect(editedTransfer.category).toBeNull();
+
+    // Invalid & cross-user edit attempts
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${transferTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ destinationAccountId: bankId })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${transferTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ categoryId: foodCategoryId })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${expenseTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ destinationAccountId: walletId })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${expenseTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ amount: '0.00' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${incomeTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ accountId: userBAccountId })
+      .expect(404);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${incomeTxId}`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .send({ amount: '1.00' })
+      .expect(404);
+
+    // Verify exact recalculated balances after edits:
+    // cash1:  649.50
+    // cash2:  300.50
+    // bank:   14000.45
+    // wallet: 200.00
+    // custom: 1500.00
+    // total:  16650.45
+    const accountsRes = await request(app.getHttpServer())
+      .get('/v1/accounts')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const byId = new Map(
+      (accountsRes.body as AccountsListResponse).accounts.map((a) => [a.id, a]),
+    );
+    expect(byId.get(cash1Id)?.currentBalance).toBe('649.50');
+    expect(byId.get(cash2Id)?.currentBalance).toBe('300.50');
+    expect(byId.get(bankId)?.currentBalance).toBe('14000.45');
+    expect(byId.get(walletId)?.currentBalance).toBe('200.00');
+    expect(byId.get(customAccountId)?.currentBalance).toBe('1500.00');
+    expect((accountsRes.body as AccountsListResponse).totalBalance).toBe(
+      '16650.45',
+    );
+
+    const expSummaryRes = await request(app.getHttpServer())
+      .get('/v1/categories/summary?type=EXPENSE')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((expSummaryRes.body as CategorySummaryResponse).totalAmount).toBe(
+      '600.75',
+    );
+
+    const incSummaryRes = await request(app.getHttpServer())
+      .get('/v1/categories/summary?type=INCOME')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((incSummaryRes.body as CategorySummaryResponse).totalAmount).toBe(
+      '5500.45',
+    );
+  });
+
+  it('voids income, expense, and transfer transactions idempotently, retains them in statements, excludes from balances/summaries, and blocks edits', async () => {
+    // Unauthorized cross-user void rejected
+    await request(app.getHttpServer())
+      .post(`/v1/transactions/${incomeTxId}/void`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(404);
+
+    // Void income (bank 14000.45 - 5500.25 = 8500.20)
+    const voidIncomeRes = await request(app.getHttpServer())
+      .post(`/v1/transactions/${incomeTxId}/void`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const voidedIncome = voidIncomeRes.body as TransactionResponse;
+    expect(voidedIncome.voidedAt).not.toBeNull();
+    expect(voidedIncome.amount).toBe('5500.25');
+    expect(voidedIncome.description).toBe('Revised salary');
+
+    // Repeated void is idempotent and preserves original voidedAt
+    const repeatVoidIncomeRes = await request(app.getHttpServer())
+      .post(`/v1/transactions/${incomeTxId}/void`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((repeatVoidIncomeRes.body as TransactionResponse).voidedAt).toBe(
+      voidedIncome.voidedAt,
+    );
+
+    // Void expense (cash2 300.50 + 200.00 = 500.50)
+    const voidExpenseRes = await request(app.getHttpServer())
+      .post(`/v1/transactions/${expenseTxId}/void`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const voidedExpense = voidExpenseRes.body as TransactionResponse;
+    expect(voidedExpense.voidedAt).not.toBeNull();
+    expect(voidedExpense.amount).toBe('200.00');
+    expect(voidedExpense.category?.id).toBe(userACustomExpenseSubId);
+
+    // Void transfer (bank 8500.20 + 1500.00 = 10000.20; custom 1500.00 - 1500.00 = 0.00)
+    const voidTransferRes = await request(app.getHttpServer())
+      .post(`/v1/transactions/${transferTxId}/void`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const voidedTransfer = voidTransferRes.body as TransactionResponse;
+    expect(voidedTransfer.voidedAt).not.toBeNull();
+    expect(voidedTransfer.amount).toBe('1500.00');
+
+    // Repeated transfer void causes no extra financial effect
+    const repeatVoidTransferRes = await request(app.getHttpServer())
+      .post(`/v1/transactions/${transferTxId}/void`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((repeatVoidTransferRes.body as TransactionResponse).voidedAt).toBe(
+      voidedTransfer.voidedAt,
+    );
+
+    // Verify voided transactions cannot be modified (409 Conflict)
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${incomeTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ amount: '10.00' })
+      .expect(409);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${expenseTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ description: 'Should fail' })
+      .expect(409);
+
+    await request(app.getHttpServer())
+      .patch(`/v1/transactions/${transferTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ amount: '10.00' })
+      .expect(409);
+
+    // Verify all 6 transactions remain visible in statements with voidedAt populated
+    const historyRes = await request(app.getHttpServer())
+      .get('/v1/transactions')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const history = historyRes.body as TransactionResponse[];
+    expect(history).toHaveLength(6);
+    const voidedIds = history
+      .filter((tx) => tx.voidedAt !== null)
+      .map((tx) => tx.id)
+      .sort();
+    expect(voidedIds).toEqual([incomeTxId, expenseTxId, transferTxId].sort());
+
+    const voidedDetailRes = await request(app.getHttpServer())
+      .get(`/v1/transactions/${transferTxId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((voidedDetailRes.body as TransactionResponse).voidedAt).toBe(
+      voidedTransfer.voidedAt,
+    );
+
+    // Verify exact balances exclude voided transactions:
+    // cash1:  649.50
+    // cash2:  500.50
+    // bank:   10000.20
+    // wallet: 200.00
+    // custom: 0.00
+    // total:  11350.20 (11750.75 opening + 0.20 - 350.50 - 50.25)
+    const accountsRes = await request(app.getHttpServer())
+      .get('/v1/accounts')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const byId = new Map(
+      (accountsRes.body as AccountsListResponse).accounts.map((a) => [a.id, a]),
+    );
+    expect(byId.get(cash1Id)?.currentBalance).toBe('649.50');
+    expect(byId.get(cash2Id)?.currentBalance).toBe('500.50');
+    expect(byId.get(bankId)?.currentBalance).toBe('10000.20');
+    expect(byId.get(walletId)?.currentBalance).toBe('200.00');
+    expect(byId.get(customAccountId)?.currentBalance).toBe('0.00');
+    expect((accountsRes.body as AccountsListResponse).totalBalance).toBe(
+      '11350.20',
+    );
+
+    // Verify category summaries exclude voided transactions
+    const expSummaryRes = await request(app.getHttpServer())
+      .get('/v1/categories/summary?type=EXPENSE')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    const expSummary = expSummaryRes.body as CategorySummaryResponse;
+    expect(expSummary.totalAmount).toBe('400.75'); // 350.50 + 50.25
+    const hobbiesSummary = expSummary.categories.find(
+      (c) => c.categoryId === userACustomExpenseParentId,
+    );
+    expect(hobbiesSummary?.totalAmount).toBe('0.00');
+    expect(hobbiesSummary?.transactionCount).toBe(0);
+
+    const incSummaryRes = await request(app.getHttpServer())
+      .get('/v1/categories/summary?type=INCOME')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .expect(200);
+    expect((incSummaryRes.body as CategorySummaryResponse).totalAmount).toBe(
+      '0.20',
+    );
+
+    // User B balance completely untouched
+    const userBBank = await request(app.getHttpServer())
+      .get(`/v1/accounts/${userBAccountId}`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .expect(200);
+    expect((userBBank.body as AccountResponse).currentBalance).toBe('9000.00');
   });
 });

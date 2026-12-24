@@ -82,6 +82,27 @@ describe('AccountsService unit tests', () => {
     expect(result.accounts[1]?.currentBalance).toBe('400.00');
     // Total: 1400.20 (transfer is net-zero across accounts)
     expect(result.totalBalance).toBe('1400.20');
+
+    // Verify voided transactions are excluded from both balance aggregations
+    expect(groupByMock).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          voidedAt: null,
+        }),
+      }),
+    );
+    expect(groupByMock).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-1',
+          voidedAt: null,
+          type: TransactionType.TRANSFER,
+        }),
+      }),
+    );
   });
 
   it('enforces customTypeName rules for CUSTOM and predefined account types', async () => {
