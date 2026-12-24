@@ -80,6 +80,14 @@ export class TransactionResponseDto implements TransactionResponse {
   @ApiPropertyOptional({ type: TransactionCategorySummaryDto, nullable: true })
   category!: TransactionCategorySummaryDto | null;
 
+  @ApiPropertyOptional({
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Timestamp when the transaction was voided, or null if active.',
+  })
+  voidedAt!: string | null;
+
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 

@@ -300,6 +300,7 @@ export class CategoriesService {
         by: ['categoryId'],
         where: {
           userId,
+          voidedAt: null,
           type: transactionType,
           categoryId: { not: null },
         },

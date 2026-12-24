@@ -74,6 +74,7 @@ export class AccountsService {
         by: ['accountId', 'type'],
         where: {
           userId,
+          voidedAt: null,
           accountId: { in: accountIds },
         },
         _sum: { amount: true },
@@ -82,6 +83,7 @@ export class AccountsService {
         by: ['destinationAccountId'],
         where: {
           userId,
+          voidedAt: null,
           type: TransactionType.TRANSFER,
           destinationAccountId: { in: accountIds },
         },
