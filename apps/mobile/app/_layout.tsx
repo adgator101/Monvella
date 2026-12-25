@@ -109,6 +109,10 @@ function RootNavigator() {
         name="transactions/new"
         options={{ presentation: 'modal' }}
       />
+      <Stack.Screen
+        name="transactions/edit"
+        options={{ presentation: 'modal' }}
+      />
       <Stack.Screen name="transactions/[id]" />
     </Stack>
   );

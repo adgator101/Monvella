@@ -14,6 +14,7 @@ import type {
   RefreshTokenRequest,
   RegisterRequest,
   TransactionResponse,
+  UpdateTransactionRequest,
   UserProfileResponse,
 } from '@monvella/contracts';
 
@@ -292,6 +293,18 @@ export function createApiClient(options: {
       authenticatedRequest<TransactionResponse>('/transactions', {
         method: 'POST',
         body: JSON.stringify(payload),
+      }),
+    updateTransactionRequest: (
+      id: string,
+      payload: UpdateTransactionRequest,
+    ): Promise<TransactionResponse> =>
+      authenticatedRequest<TransactionResponse>(`/transactions/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    voidTransactionRequest: (id: string): Promise<TransactionResponse> =>
+      authenticatedRequest<TransactionResponse>(`/transactions/${id}/void`, {
+        method: 'POST',
       }),
   };
 }

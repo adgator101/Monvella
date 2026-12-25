@@ -48,3 +48,5 @@ export const fetchCategorySummaryRequest = client.fetchCategorySummaryRequest;
 export const fetchTransactionsRequest = client.fetchTransactionsRequest;
 export const fetchTransactionByIdRequest = client.fetchTransactionByIdRequest;
 export const createTransactionRequest = client.createTransactionRequest;
+export const updateTransactionRequest = client.updateTransactionRequest;
+export const voidTransactionRequest = client.voidTransactionRequest;

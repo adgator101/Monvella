@@ -32,6 +32,7 @@ function TransactionRow({
 }) {
   const isTransfer = transaction.type === 'TRANSFER';
   const isIncome = transaction.type === 'INCOME';
+  const isVoided = transaction.voidedAt !== null;
 
   const title =
     transaction.description ||
@@ -43,33 +44,48 @@ function TransactionRow({
     ? `${transaction.account.name} → ${transaction.destinationAccount?.name ?? 'Account'} · ${formatTransactionShortDate(transaction.occurredAt)}`
     : `${transaction.category?.name ?? 'Uncategorised'} · ${transaction.account.name} · ${formatTransactionShortDate(transaction.occurredAt)}`;
 
-  const badgeBgClass = isTransfer
-    ? 'bg-cobalt'
-    : isIncome
-      ? 'bg-sunflower'
-      : 'bg-base';
-  const iconColor = isTransfer
-    ? ThemeTokens.surface
-    : isIncome
-      ? ThemeTokens.textPrimary
-      : ThemeTokens.cobalt;
+  const badgeBgClass = isVoided
+    ? 'bg-base'
+    : isTransfer
+      ? 'bg-cobalt'
+      : isIncome
+        ? 'bg-sunflower'
+        : 'bg-base';
+  const iconColor = isVoided
+    ? ThemeTokens.textSecondary
+    : isTransfer
+      ? ThemeTokens.surface
+      : isIncome
+        ? ThemeTokens.textPrimary
+        : ThemeTokens.cobalt;
 
   const formattedAmount = formatMoney(transaction.amount, transaction.currency, {
     hideZeroDecimals: true,
     sign: isTransfer ? undefined : isIncome ? '+' : '-',
   });
 
-  const amountColorClass = isTransfer
-    ? 'text-cobalt'
-    : isIncome
-      ? 'text-success'
-      : 'text-ink-primary';
+  const amountColorClass = isVoided
+    ? 'text-ink-secondary line-through'
+    : isTransfer
+      ? 'text-cobalt'
+      : isIncome
+        ? 'text-success'
+        : 'text-ink-primary';
+
+  const typeLabel = isTransfer ? 'Transfer' : isIncome ? 'Income' : 'Expense';
 
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      className="min-h-[68px] flex-row items-center px-3 py-3 active:opacity-75"
+      accessibilityLabel={
+        isVoided
+          ? `${title}, ${typeLabel}, voided, ${formattedAmount}`
+          : `${title}, ${typeLabel}, ${formattedAmount}`
+      }
+      className={`min-h-[68px] flex-row items-center px-3 py-3 active:opacity-75 ${
+        isVoided ? 'opacity-70' : ''
+      }`}
     >
       <View
         className={`h-9 w-9 items-center justify-center rounded-[12px] ${badgeBgClass}`}
@@ -82,12 +98,23 @@ function TransactionRow({
       </View>
 
       <View className="ml-3 flex-1 pr-2">
-        <Text
-          numberOfLines={1}
-          className="text-[13px] font-semibold leading-[18px] text-ink-primary"
-        >
-          {title}
-        </Text>
+        <View className="flex-row items-center gap-1.5">
+          <Text
+            numberOfLines={1}
+            className={`shrink text-[13px] font-semibold leading-[18px] ${
+              isVoided ? 'text-ink-secondary' : 'text-ink-primary'
+            }`}
+          >
+            {title}
+          </Text>
+          {isVoided ? (
+            <View className="rounded-[6px] border border-line bg-base px-1.5 py-0.5">
+              <Text className="text-[9px] font-semibold leading-[12px] text-ink-secondary">
+                Voided
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text
           numberOfLines={1}
           className="mt-0.5 text-[11px] leading-[15px] text-ink-secondary"
@@ -103,7 +130,7 @@ function TransactionRow({
           {formattedAmount}
         </Text>
         <Text className="mt-0.5 text-[10px] leading-[14px] text-ink-secondary">
-          {isTransfer ? 'Transfer' : isIncome ? 'Income' : 'Expense'}
+          {typeLabel}
         </Text>
       </View>
 

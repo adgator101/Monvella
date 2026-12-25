@@ -1,9 +1,10 @@
 import type { TransactionResponse } from '@monvella/contracts';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Ban, ChevronLeft, Pencil } from 'lucide-react-native';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -13,7 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthButton } from '@/features/auth/components/AuthButton';
 import { CategoryIcon } from '@/features/transactions/components/Icons';
 import { getAccountTypeDisplay } from '@/features/transactions/format';
-import { fetchTransactionByIdRequest } from '@/services/api-client';
+import {
+  fetchTransactionByIdRequest,
+  voidTransactionRequest,
+} from '@/services/api-client';
 import { ThemeTokens } from '@/theme/colors';
 import { formatMoney } from '@/utils/money';
 
@@ -31,7 +35,7 @@ function formatDetailDate(iso: string): string {
   });
 }
 
-function formatRecordedAt(iso: string): string {
+function formatTimestamp(iso: string): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) {
     return iso;
@@ -53,6 +57,10 @@ export default function TransactionDetailScreen() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [voidModalVisible, setVoidModalVisible] = useState(false);
+  const [voiding, setVoiding] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
 
   const loadTransaction = useCallback(async () => {
     if (!id) {
@@ -76,12 +84,34 @@ export default function TransactionDetailScreen() {
     }
   }, [id]);
 
-  useEffect(() => {
-    void loadTransaction();
-  }, [loadTransaction]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadTransaction();
+    }, [loadTransaction]),
+  );
+
+  async function handleConfirmVoid() {
+    if (!transaction) return;
+    setVoiding(true);
+    setVoidError(null);
+    try {
+      const updated = await voidTransactionRequest(transaction.id);
+      setTransaction(updated);
+      setVoidModalVisible(false);
+    } catch (err) {
+      setVoidError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to void transaction. Please try again.',
+      );
+    } finally {
+      setVoiding(false);
+    }
+  }
 
   const isTransfer = transaction?.type === 'TRANSFER';
   const isIncome = transaction?.type === 'INCOME';
+  const isVoided = transaction?.voidedAt !== null && transaction !== null;
 
   return (
     <SafeAreaView className="flex-1 bg-base" edges={['top', 'bottom']}>
@@ -135,14 +165,20 @@ export default function TransactionDetailScreen() {
         {transaction ? (
           <>
             {/* Summary hero card */}
-            <View className="items-center rounded-[16px] bg-surface px-5 py-6">
+            <View
+              className={`items-center rounded-[16px] bg-surface px-5 py-6 ${
+                isVoided ? 'opacity-80' : ''
+              }`}
+            >
               <View
                 className={`h-14 w-14 items-center justify-center rounded-[16px] ${
-                  isTransfer
-                    ? 'bg-cobalt'
-                    : isIncome
-                      ? 'bg-sunflower'
-                      : 'bg-base'
+                  isVoided
+                    ? 'bg-base'
+                    : isTransfer
+                      ? 'bg-cobalt'
+                      : isIncome
+                        ? 'bg-sunflower'
+                        : 'bg-base'
                 }`}
               >
                 <CategoryIcon
@@ -151,32 +187,46 @@ export default function TransactionDetailScreen() {
                   }
                   size={26}
                   color={
-                    isTransfer
-                      ? ThemeTokens.surface
-                      : isIncome
-                        ? ThemeTokens.textPrimary
-                        : ThemeTokens.cobalt
+                    isVoided
+                      ? ThemeTokens.textSecondary
+                      : isTransfer
+                        ? ThemeTokens.surface
+                        : isIncome
+                          ? ThemeTokens.textPrimary
+                          : ThemeTokens.cobalt
                   }
                 />
               </View>
 
-              <View className="mt-3 rounded-[8px] bg-base px-3 py-1">
-                <Text className="text-[11px] font-semibold text-ink-secondary">
-                  {isTransfer
-                    ? 'Transfer'
-                    : isIncome
-                      ? 'Income'
-                      : 'Expense'}
-                </Text>
+              <View className="mt-3 flex-row items-center gap-2">
+                <View className="rounded-[8px] bg-base px-3 py-1">
+                  <Text className="text-[11px] font-semibold text-ink-secondary">
+                    {isTransfer
+                      ? 'Transfer'
+                      : isIncome
+                        ? 'Income'
+                        : 'Expense'}
+                  </Text>
+                </View>
+
+                {isVoided ? (
+                  <View className="rounded-[8px] border border-line bg-base px-3 py-1">
+                    <Text className="text-[11px] font-semibold text-ink-secondary">
+                      Voided
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
               <Text
                 className={`mt-3 text-[32px] font-semibold leading-[40px] tracking-[-0.6px] ${
-                  isTransfer
-                    ? 'text-cobalt'
-                    : isIncome
-                      ? 'text-success'
-                      : 'text-ink-primary'
+                  isVoided
+                    ? 'text-ink-secondary line-through'
+                    : isTransfer
+                      ? 'text-cobalt'
+                      : isIncome
+                        ? 'text-success'
+                        : 'text-ink-primary'
                 }`}
               >
                 {formatMoney(transaction.amount, transaction.currency, {
@@ -185,13 +235,31 @@ export default function TransactionDetailScreen() {
                 })}
               </Text>
 
-              <Text className="mt-1.5 text-[15px] font-semibold text-ink-primary">
+              <Text
+                className={`mt-1.5 text-[15px] font-semibold ${
+                  isVoided ? 'text-ink-secondary' : 'text-ink-primary'
+                }`}
+              >
                 {transaction.description ||
                   (isTransfer
                     ? 'Account transfer'
                     : transaction.category?.name || 'Transaction')}
               </Text>
             </View>
+
+            {/* Informational note for voided transactions */}
+            {isVoided ? (
+              <View className="rounded-[16px] border border-line bg-surface p-4">
+                <Text className="text-[12px] font-semibold text-ink-primary">
+                  Excluded from financial calculations
+                </Text>
+                <Text className="mt-1 text-[12px] leading-[18px] text-ink-secondary">
+                  This transaction was voided and is retained for statement
+                  history only. It does not affect account balances or spending
+                  summaries, and it cannot be edited.
+                </Text>
+              </View>
+            ) : null}
 
             {/* Detail rows */}
             <View className="gap-3 rounded-[16px] bg-surface p-4">
@@ -290,16 +358,136 @@ export default function TransactionDetailScreen() {
                 </View>
               ) : null}
 
-              <View className="flex-row items-center justify-between">
+              <View
+                className={`flex-row items-center justify-between ${
+                  transaction.voidedAt ? 'border-b border-base pb-3' : ''
+                }`}
+              >
                 <Text className="text-[12px] text-ink-secondary">Recorded</Text>
                 <Text className="text-[12px] font-medium text-ink-secondary">
-                  {formatRecordedAt(transaction.createdAt)}
+                  {formatTimestamp(transaction.createdAt)}
                 </Text>
               </View>
+
+              {transaction.voidedAt ? (
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-[12px] text-ink-secondary">Voided</Text>
+                  <Text className="text-[12px] font-medium text-ink-secondary">
+                    {formatTimestamp(transaction.voidedAt)}
+                  </Text>
+                </View>
+              ) : null}
             </View>
+
+            {/* Actions: completely removed for voided transactions */}
+            {!isVoided ? (
+              <View className="gap-3 pt-1">
+                <Pressable
+                  onPress={() =>
+                    router.push({
+                      pathname: '/transactions/edit',
+                      params: { id: transaction.id },
+                    })
+                  }
+                  accessibilityRole="button"
+                  className="h-[52px] w-full flex-row items-center justify-center gap-2 rounded-[16px] bg-cobalt active:opacity-85"
+                >
+                  <Pencil size={16} color={ThemeTokens.surface} />
+                  <Text className="text-[14px] font-semibold leading-[20px] text-surface">
+                    Edit Transaction
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    setVoidError(null);
+                    setVoidModalVisible(true);
+                  }}
+                  accessibilityRole="button"
+                  className="h-[52px] w-full flex-row items-center justify-center gap-2 rounded-[16px] border border-danger bg-surface active:opacity-80"
+                >
+                  <Ban size={16} color={ThemeTokens.danger} />
+                  <Text className="text-[14px] font-semibold leading-[20px] text-danger">
+                    Void Transaction
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </>
         ) : null}
       </ScrollView>
+
+      {/* Void Transaction Confirmation Dialog */}
+      <Modal
+        visible={voidModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!voiding) setVoidModalVisible(false);
+        }}
+      >
+        <Pressable
+          onPress={() => {
+            if (!voiding) setVoidModalVisible(false);
+          }}
+          className="flex-1 items-center justify-center bg-ink-primary/40 px-6"
+        >
+          <Pressable
+            onPress={() => undefined}
+            className="w-full max-w-[380px] rounded-[20px] bg-surface p-5"
+          >
+            <Text className="text-[18px] font-semibold leading-[24px] text-ink-primary">
+              Void Transaction
+            </Text>
+            <Text className="mt-2 text-[13px] leading-[19px] text-ink-secondary">
+              This transaction will be retained in your statement and history,
+              but excluded from your account balances and future budget and
+              spending analysis calculations.
+            </Text>
+            <Text className="mt-2 text-[12px] leading-[18px] text-ink-secondary">
+              Voided transactions cannot be edited or restored.
+            </Text>
+
+            {voidError ? (
+              <View className="mt-3 rounded-[12px] border border-danger bg-base p-3">
+                <Text className="text-[12px] font-medium text-danger">
+                  {voidError}
+                </Text>
+              </View>
+            ) : null}
+
+            <View className="mt-5 flex-row gap-2.5">
+              <Pressable
+                disabled={voiding}
+                onPress={() => setVoidModalVisible(false)}
+                accessibilityRole="button"
+                className="h-[46px] flex-1 items-center justify-center rounded-[14px] bg-base active:opacity-80"
+              >
+                <Text className="text-[13px] font-semibold text-cobalt">
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                disabled={voiding}
+                onPress={() => void handleConfirmVoid()}
+                accessibilityRole="button"
+                className={`h-[46px] flex-1 items-center justify-center rounded-[14px] bg-danger ${
+                  voiding ? 'opacity-60' : 'active:opacity-85'
+                }`}
+              >
+                {voiding ? (
+                  <ActivityIndicator size="small" color={ThemeTokens.surface} />
+                ) : (
+                  <Text className="text-[13px] font-semibold text-surface">
+                    Void Transaction
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
