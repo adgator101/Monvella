@@ -209,6 +209,49 @@ describe('Mobile Transactions & Accounts Client <-> NestJS API (E2E)', () => {
     const summary = await client.fetchCategorySummaryRequest('EXPENSE');
     assert.equal(summary.totalAmount, '200.00');
 
+    // Edit uncategorised expense: 150.25 -> 100.00
+    const edited = await client.updateTransactionRequest(uncatExpense.id, {
+      amount: '100.00',
+      description: 'Smaller snack',
+    });
+    assert.equal(edited.amount, '100.00');
+    assert.equal(edited.description, 'Smaller snack');
+    assert.equal(edited.voidedAt, null);
+
+    // Void the edited expense and verify idempotent repeat void
+    const voided = await client.voidTransactionRequest(uncatExpense.id);
+    assert.ok(voided.voidedAt);
+    const repeatVoided = await client.voidTransactionRequest(uncatExpense.id);
+    assert.equal(repeatVoided.voidedAt, voided.voidedAt);
+
+    // Editing a voided transaction fails with 409
+    await assert.rejects(
+      () =>
+        client.updateTransactionRequest(uncatExpense.id, {
+          amount: '50.00',
+        }),
+      (err: unknown) => err instanceof ApiError && err.statusCode === 409,
+    );
+
+    // Voided record stays in history, excluded from balances and category summary
+    const historyAfterVoid = await client.fetchTransactionsRequest();
+    assert.equal(historyAfterVoid.length, 4);
+    assert.ok(
+      historyAfterVoid.find((t) => t.id === uncatExpense.id)?.voidedAt !== null,
+    );
+
+    const accountsAfterVoid = await client.fetchAccountsRequest();
+    const afterVoidById = new Map(
+      accountsAfterVoid.accounts.map((a) => [a.id, a]),
+    );
+    // cash: 1000.00 - 49.75 = 950.25 (voided 100.00 excluded)
+    assert.equal(afterVoidById.get(cash.id)?.currentBalance, '950.25');
+    assert.equal(accountsAfterVoid.totalBalance, '8700.75');
+
+    const summaryAfterVoid =
+      await client.fetchCategorySummaryRequest('EXPENSE');
+    assert.equal(summaryAfterVoid.totalAmount, '49.75');
+
     // Verify exact mobile money helpers (no float drift)
     assert.equal(sumMoneyStrings(['0.10', '0.20']), '0.30');
     assert.equal(formatMoney('8550.50', 'NPR'), 'NPR 8,550.50');
